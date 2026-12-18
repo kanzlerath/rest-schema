@@ -175,12 +175,16 @@ export default function Inspector({
   action,
   index,
   setIndex,
+  wallCount,
+  applyWalls,
 }: {
   o: Item;
   change: (p: Partial<Item>) => void;
   action: (s: string) => void;
   index: number;
   setIndex: (n: number) => void;
+  wallCount: number;
+  applyWalls: (patch: Partial<Item>) => void;
 }) {
   const link = o.linked;
   const k = o.k,
@@ -408,6 +412,14 @@ export default function Inspector({
                 {num("y", -10000, 10000, "", "Y")}
               </div>
             </Group>
+            {k === "wall" && (
+              <Group label="Все стены">
+                <p>Применить свойства выбранной стены к {wallCount} незаблокированным стенам.</p>
+                <button className="outline" onClick={() => applyWalls({ h: o.h })}>Применить толщину ко всем</button>
+                <button className="outline" onClick={() => applyWalls({ fill: o.fill, cap: o.cap })}>Применить цвет и концы ко всем</button>
+                <button className="outline" onClick={() => applyWalls({ h: o.h, fill: o.fill, cap: o.cap })}>Применить всё оформление</button>
+              </Group>
+            )}
             {table && (
               <Group label="Стулья">
                 <label>

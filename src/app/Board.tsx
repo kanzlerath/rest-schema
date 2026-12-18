@@ -175,11 +175,10 @@ export default function Board({
     return q;
   }
   function down(e: PE, type = "bg", v?: Item, i = -1) {
-    if (e.button === 2 && tool !== "select") return;
     e.stopPropagation();
     M(false);
     const p = pos(e.clientX, e.clientY);
-    if (hand || e.button === 1 || (e.button === 2 && tool === "select")) type = "pan";
+    if (hand || e.button === 1 || e.button === 2) type = "pan";
     else if (line) {
       const q = point(p, start, e.shiftKey);
       if (!start) {
@@ -187,7 +186,8 @@ export default function Board({
         F(q);
         B(q);
       } else if (dist(start, q) > 4) {
-        const obj = { ...make(tool), ...segment(start, q) };
+        const previous = tool === "wall" ? [...items].reverse().find(v => v.k === "wall") : undefined;
+        const obj = { ...make(tool), ...(previous ? { h: previous.h, fill: previous.fill, cap: previous.cap } : {}), ...segment(start, q) };
         commit([...items, obj]);
         if (tool === "wall" && first && dist(first, q) > 1 && e.detail < 2) {
           A(q);
@@ -236,6 +236,7 @@ export default function Board({
         x: e.clientX - rect.left - size.x / 2 - (d.p.x - 800) * scale,
         y: e.clientY - rect.top - size.y / 2 - 5 - (d.p.y - 650) * scale,
       });
+      if (start) B(point(d.p, start, e.shiftKey));
       return;
     }
     const v = d.o;
@@ -517,10 +518,7 @@ export default function Board({
         onPointerCancel={() => (drag.current = null)}
         onContextMenu={(e) => {
           e.preventDefault();
-          if (tool !== "select") {
-            A(undefined);
-            setTool("select");
-          }
+
         }}
       >
         <g id="drawing">
@@ -638,7 +636,7 @@ export default function Board({
           {tool !== "select" && tool !== "hand" && (
             <div className="hint">
               {line
-                ? "Ставьте точки · Shift — угол 45° · к первой точке — замкнуть · Enter / Esc — завершить"
+                ? "ЛКМ — точки · ПКМ — холст · Shift — угол 45° · Enter / Esc — завершить"
                 : "Укажите место на схеме"}
             </div>
           )}

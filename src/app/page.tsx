@@ -580,6 +580,8 @@ export default function Page() {
               setIndex={N}
               action={action}
               change={(p) => change(o, p)}
+              wallCount={items.filter(v => v.k === "wall" && !v.locked).length}
+              applyWalls={(patch) => commit({ ...plan, items: items.map(v => v.k === "wall" && !v.locked ? { ...v, ...patch } : v) })}
             />
           ) : (
             <>
