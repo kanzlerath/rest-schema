@@ -988,3 +988,7 @@ label .pick {
   font-size: 12px;
   line-height: 1.55;
 }
+
+/* Keep canvas gestures inside the editor, not browser navigation. */
+html, body { overscroll-behavior: none; }
+.board { overscroll-behavior: none; touch-action: none; }

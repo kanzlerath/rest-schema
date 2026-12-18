@@ -152,6 +152,26 @@ export default function Board({
     y: (y - area.current!.getBoundingClientRect().top - cy) * u + 650,
   });
   center.current = { x: 800 - pan.x * u, y: 650 - pan.y * u };
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? size.y : 1;
+      if (e.ctrlKey || e.metaKey) {
+        const f = Math.min(5, Math.max(0.2, zoom * Math.exp(-e.deltaY * unit * 0.0015)));
+        const rect = node.getBoundingClientRect();
+        const x = e.clientX - rect.left - size.x / 2;
+        const y = e.clientY - rect.top - size.y / 2 - 5;
+        move({ x: x + (pan.x - x) * f / zoom, y: y + (pan.y - y) * f / zoom });
+        z(f);
+      } else {
+        move(p => ({ x: p.x - e.deltaX * unit, y: p.y - e.deltaY * unit }));
+      }
+    };
+    node.addEventListener("wheel", wheel, { passive: false });
+    return () => node.removeEventListener("wheel", wheel);
+  }, [zoom, pan, size]);
   const line = tool === "wall" || tool === "line" || tool === "arrow";
   const hand = space || preview || tool === "hand";
   function point(p: Pt, a?: Pt, shift = false) {
@@ -492,18 +512,7 @@ export default function Board({
         let k = e.dataTransfer.getData("kind") as Kind;
         if (k && !preview) insert(k, pos(e.clientX, e.clientY));
       }}
-      onWheel={(e) => {
-        const f = Math.min(
-            5,
-            Math.max(0.2, zoom * Math.exp(-e.deltaY * 0.0015)),
-          ),
-          p = pos(e.clientX, e.clientY);
-        move({
-          x: pan.x + (p.x - 800) * scale * (1 - f / zoom),
-          y: pan.y + (p.y - 650) * scale * (1 - f / zoom),
-        });
-        z(f);
-      }}
+
     >
       <svg
         ref={svg}
