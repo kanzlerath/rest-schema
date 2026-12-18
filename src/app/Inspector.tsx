@@ -310,6 +310,10 @@ export default function Inspector({
                   unit="°"
                 />
               </label>
+              <label>
+                Поворот номера
+                <Num v={c.labelAngle ?? o.seatLabelAngle ?? 0} on={(labelAngle) => seat({ labelAngle })} unit="°" />
+              </label>
               <div className="pair">
                 <Num prefix="ΔX" v={c.x || 0} on={(x) => seat({ x })} />
                 <Num prefix="ΔY" v={c.y || 0} on={(y) => seat({ y })} />
@@ -436,7 +440,10 @@ export default function Inspector({
                 </label>
                 {flag("Нумерация стульев", "numbers")}
                 {o.numbers && (
-                  <label>Начать с{num("start", 0, 9999, "")}</label>
+                  <>
+                    <label>Начать с{num("start", 0, 9999, "")}</label>
+                    <label>Поворот номеров стульев<Num v={o.seatLabelAngle ?? 0} on={(seatLabelAngle) => change({ seatLabelAngle })} unit="°" /></label>
+                  </>
                 )}
               </Group>
             )}
@@ -545,6 +552,7 @@ export default function Inspector({
             )}
             {(table || chair || k === "text") && (
               <Group label="Шрифт">
+                {k !== "text" && <label>Поворот номера<Num v={o.labelAngle ?? 0} on={(labelAngle) => change({ labelAngle })} unit="°" /></label>}
                 <Pick
                   v={o.font}
                   list={{

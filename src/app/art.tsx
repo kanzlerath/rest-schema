@@ -18,6 +18,7 @@ export function Chair({
   ink,
   font,
   size,
+  labelAngle = 0,
 }: {
   k: Kind;
   c: string;
@@ -26,6 +27,7 @@ export function Chair({
   ink?: string;
   font?: string;
   size?: number;
+  labelAngle?: number;
 }) {
   return (
     <g stroke={s} fill={c} strokeWidth={4} strokeLinejoin="round">
@@ -61,6 +63,7 @@ export function Chair({
       {label && (
         <text
           y={6}
+          transform={`rotate(${labelAngle} 0 6)`}
           textAnchor="middle"
           dominantBaseline="central"
           fill={ink}
@@ -120,6 +123,7 @@ export function Art({
                   c={t.color}
                   s={o.seatStroke}
                   label={o.numbers ? t.label : ""}
+                  labelAngle={t.labelAngle - o.r - t.r}
                   ink={o.ink}
                   font={o.font}
                   size={Math.min(44, (100 * o.size * 0.55) / o.seatSize)}
@@ -133,7 +137,7 @@ export function Art({
           <rect x={-a} y={-b} width={w} height={h} rx={o.radius} {...style} />
         )}
         {o.show && (
-          <text textAnchor="middle" dominantBaseline="central" {...text}>
+          <text transform={`rotate(${(o.labelAngle ?? 0) - o.r})`} textAnchor="middle" dominantBaseline="central" {...text}>
             {o.label}
           </text>
         )}
@@ -147,6 +151,7 @@ export function Art({
           s={stroke}
           c={fill}
           label={o.show ? o.label : ""}
+          labelAngle={(o.labelAngle ?? 0) - o.r}
           font={o.font}
           ink={o.ink}
           size={(o.size * 100) / h}

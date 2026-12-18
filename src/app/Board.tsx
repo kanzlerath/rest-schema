@@ -51,6 +51,7 @@ export function updateItems(
             ? at(next, 1)
             : p,
       );
+      if (dist(ends[0], at(v, 0)) < 0.0001 && dist(ends[1], at(v, 1)) < 0.0001) return v;
       return { ...v, ...segment(ends[0], ends[1]) };
     }
     return v;
@@ -165,8 +166,9 @@ export default function Board({
         y: a.y + dist(a, p) * Math.sin(ang),
       };
     }
+    if (tool === "wall" && a && first && dist(q, first) <= 12 * u && dist(a, first) > 4) return first;
     if (snap) {
-      let n = nearest(items, q);
+      let n = nearest(items, q, "", 12 * u);
       if (n.host) return { x: n.x!, y: n.y! };
       q = { x: Math.round(q.x / 10) * 10, y: Math.round(q.y / 10) * 10 };
     }
@@ -245,11 +247,11 @@ export default function Board({
       let q = { x: v.x + p.x - d.p.x, y: v.y + p.y - d.p.y };
       patch = q;
       if (openings.includes(v.k)) {
-        patch = { ...q, host: undefined, ...(snap ? nearest(d.items, q) : {}) };
+        patch = { ...q, host: undefined, ...(snap ? nearest(d.items, q, "", 12 * u) : {}) };
       } else if (v.k === "wall" && snap) {
         for (const t of [0, 1]) {
           const a = at({ ...v, ...q }, t),
-            b = nearest(d.items, a, v.id);
+            b = nearest(d.items, a, v.id, 12 * u);
           if (b.host) {
             patch = { x: q.x + b.x! - a.x, y: q.y + b.y! - a.y };
             break;
@@ -278,7 +280,7 @@ export default function Board({
     }
     if (d.type === "curve") patch = { curve: Math.abs(l.y) < 6 ? 0 : l.y };
     if (d.type === "end") {
-      const n = snap ? nearest(d.items, p, v.id) : {},
+      const n = snap ? nearest(d.items, p, v.id, 12 * u) : {},
         q = n.host ? { x: n.x!, y: n.y! } : p;
       patch = d.i === 0 ? segment(q, at(v, 1)) : segment(at(v, 0), q);
     }
@@ -369,9 +371,7 @@ export default function Board({
       <g transform={`translate(${v.x} ${v.y}) rotate(${v.r})`}>
         {["wall", "arrow", "line"].includes(v.k) ? (
           <>
-            {h(-v.w / 2, 0, "end")}
-            {h(v.w / 2, 0, "end", 1)}
-            {h(0, v.curve, "curve")}
+            {!v.locked && <>{h(-v.w / 2, 0, "end")}{h(v.w / 2, 0, "end", 1)}{h(0, v.curve, "curve")}</>}
           </>
         ) : (
           <>
@@ -562,7 +562,9 @@ export default function Board({
               strokeOpacity={0.65}
               strokeWidth={14}
             />
-            <circle {...{ cx: start.x, cy: start.y }} r={6 * u} fill={purple} />
+            <circle {...{ cx: start.x, cy: start.y }} r={6 * u} fill={purple} pointerEvents="none" />
+            <circle cx={end.x} cy={end.y} r={7 * u} fill="white" stroke={purple} strokeWidth={2 * u} pointerEvents="none" />
+            {tool === "wall" && first && <circle cx={first.x} cy={first.y} r={9 * u} fill="none" stroke={purple} strokeWidth={2 * u} pointerEvents="none" />}
             <text
               x={end.x + 12 * u}
               y={end.y - 12 * u}
@@ -634,7 +636,7 @@ export default function Board({
           {tool !== "select" && tool !== "hand" && (
             <div className="hint">
               {line
-                ? "Ставьте точки · Shift — угол · Esc — завершить"
+                ? "Ставьте точки · Shift — угол 45° · к первой точке — замкнуть · Enter / Esc — завершить"
                 : "Укажите место на схеме"}
             </div>
           )}

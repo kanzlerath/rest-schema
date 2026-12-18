@@ -26,6 +26,7 @@ export const tables: Kind[] = ["rect", "round", "square", "oval"],
 export type Pt = { x: number; y: number };
 export type Seat = Partial<Pt> & {
   angle?: number;
+  labelAngle?: number;
   label?: string;
   type?: Kind;
   color?: string;
@@ -42,6 +43,8 @@ export type Item = Pt & {
   border: number;
   radius: number;
   label: string;
+  labelAngle?: number;
+  seatLabelAngle?: number;
   font: string;
   size: number;
   ink: string;
@@ -225,6 +228,7 @@ export function seats(o: Item) {
       k: c.type || o.seat,
       color: c.color || o.seatColor,
       label: c.label ?? String(i + o.start),
+      labelAngle: c.labelAngle ?? o.seatLabelAngle ?? 0,
       hidden: c.hidden,
       i,
     };
@@ -244,8 +248,8 @@ export function at(o: Item, t: number) {
     r: o.r + (Math.atan2(4 * o.curve * (1 - 2 * t), o.w) * 180) / Math.PI,
   };
 }
-export function nearest(items: Item[], p: Pt, skip = "") {
-  let best = 32,
+export function nearest(items: Item[], p: Pt, skip = "", tolerance = 32) {
+  let best = tolerance,
     result: Partial<Item> = {};
   for (const o of items)
     if (o.k === "wall" && o.id !== skip && !o.hidden) {
@@ -260,8 +264,8 @@ export function nearest(items: Item[], p: Pt, skip = "") {
           }
         }
       }
-      if (t * o.w < 20) t = 0;
-      if ((1 - t) * o.w < 20) t = 1;
+      if (dist(p, at(o, 0)) <= tolerance) t = 0;
+      else if (dist(p, at(o, 1)) <= tolerance) t = 1;
       let q = at(o, t),
         d = dist(p, q);
       if (d < best) {
