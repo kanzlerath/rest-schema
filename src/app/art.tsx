@@ -104,7 +104,7 @@ export function Art({
             !t.hidden && (
               <g
                 key={t.i}
-                transform={`translate(${t.x} ${t.y}) rotate(${t.r}) scale(${o.seatSize / 100})`}
+                transform={`translate(${t.x.toFixed(6)} ${t.y.toFixed(6)}) rotate(${t.r.toFixed(6)}) scale(${(o.seatSize / 100).toFixed(6)})`}
                 onPointerDown={(e) => hit?.(e, t.i)}
               >
                 {active === t.i && (
