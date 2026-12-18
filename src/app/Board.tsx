@@ -175,11 +175,11 @@ export default function Board({
     return q;
   }
   function down(e: PE, type = "bg", v?: Item, i = -1) {
-    if (e.button === 2) return;
+    if (e.button === 2 && tool !== "select") return;
     e.stopPropagation();
     M(false);
     const p = pos(e.clientX, e.clientY);
-    if (hand || e.button === 1) type = "pan";
+    if (hand || e.button === 1 || (e.button === 2 && tool === "select")) type = "pan";
     else if (line) {
       const q = point(p, start, e.shiftKey);
       if (!start) {
@@ -517,8 +517,10 @@ export default function Board({
         onPointerCancel={() => (drag.current = null)}
         onContextMenu={(e) => {
           e.preventDefault();
-          A(undefined);
-          setTool("select");
+          if (tool !== "select") {
+            A(undefined);
+            setTool("select");
+          }
         }}
       >
         <g id="drawing">
