@@ -33,7 +33,7 @@ import {
   make,
   purple,
 } from "./model";
-import { inFrame, moveChairs } from "./chairSelection";
+import { inFrame, moveChairs, rotateChairs, type ChairFrame } from "./chairSelection";
 import { Art } from "./art";
 export type Tool = Kind | "select" | "hand";
 export function updateItems(
@@ -67,6 +67,7 @@ type Props = {
   items: Item[];
   o?: Item;
   select: (id: string, i?: number) => void;
+  box?: ChairFrame;
   ids: string[];
   selectChairs: (ids: string[]) => void;
   index: number;
@@ -87,6 +88,7 @@ type Drag = {
   i: number;
   pan: Pt;
   started?: boolean;
+  pivot?: ChairFrame;
   group?: string[];
   angle: number;
 };
@@ -95,6 +97,7 @@ export default function Board({
   o,
   select,
   ids,
+  box,
   selectChairs,
   index,
   tool,
@@ -211,6 +214,7 @@ export default function Board({
     M(false);
     const p = pos(e.clientX, e.clientY);
     let group: string[] | undefined;
+    let pivot: ChairFrame | undefined;
     if (hand || e.button === 1 || e.button === 2) type = "pan";
     else if (line) {
       const q = point(p, start, e.shiftKey);
@@ -238,6 +242,8 @@ export default function Board({
     } else if (tool !== "select") {
       insert(tool, p);
       return;
+    } else if (type === "rotateGroup" && box) {
+      pivot = box;
     } else if (type === "move" && v && chairs.includes(v.k)) {
       if (v.locked) return;
       if (e.shiftKey) {
@@ -258,7 +264,9 @@ export default function Board({
       if (v.locked) return;
     }
     svg.current?.setPointerCapture(e.pointerId);
+    const origin = pivot ?? v;
     drag.current = {
+      pivot,
       group,
       type,
       p,
@@ -266,7 +274,7 @@ export default function Board({
       o: v,
       i,
       pan,
-      angle: v ? Math.atan2(p.y - v.y, p.x - v.x) : 0,
+      angle: origin ? Math.atan2(p.y - origin.y, p.x - origin.x) : 0,
     };
   }
   function motion(e: PE) {
@@ -287,6 +295,17 @@ export default function Board({
         y: e.clientY - rect.top - size.y / 2 - 5 - (d.p.y - 650) * scale,
       });
       if (start) B(point(d.p, start, e.shiftKey));
+      return;
+    }
+    if (d.pivot) {
+      const center = d.pivot;
+      if (dist(p, center) < 3 * u) return;
+      const angle = Math.atan2(p.y - center.y, p.x - center.x) - d.angle;
+      const step = e.shiftKey ? 15 : 1;
+      const degrees = Math.round(Math.atan2(Math.sin(angle), Math.cos(angle)) * 180 / Math.PI / step) * step;
+      if (!degrees && !d.started) return;
+      commit(rotateChairs(d.items, center, degrees), d.started);
+      d.started = true;
       return;
     }
     const v = d.o;
@@ -612,6 +631,23 @@ export default function Board({
             fill={purple} fillOpacity={0.09} stroke={purple} strokeWidth={2 * u}
             pointerEvents="none" />
         ))}
+        {!preview && tool === "select" && box && (
+          <g transform={`translate(${box.x} ${box.y}) rotate(${box.r})`}>
+            <g pointerEvents="none" stroke={purple} strokeWidth={1.4 * u} fill="none">
+              <rect x={-box.w / 2 - 4 * u} y={-box.h / 2 - 4 * u}
+                width={box.w + 8 * u} height={box.h + 8 * u} rx={4 * u} />
+              <path d={`M0 ${-box.h / 2 - 4 * u} v${-18 * u}`} />
+              <circle r={3 * u} fill="white" />
+            </g>
+            <g transform={`translate(0 ${-box.h / 2 - 33 * u}) scale(${u})`}
+              cursor="grab" onPointerDown={e => down(e, "rotateGroup")}>
+              <title>Повернуть группу · Shift — шаг 15°</title>
+              <circle r={12} fill="white" stroke={purple} strokeWidth={1.6} />
+              <path d="M5 0 A5 5 0 1 1 2 -4.6 L4 -3 M4 -7 V-3 H0"
+                fill="none" stroke={purple} strokeWidth={1.6} strokeLinecap="round" />
+            </g>
+          </g>
+        )}
         {frame && (
           <rect x={Math.min(frame.a.x, frame.b.x)} y={Math.min(frame.a.y, frame.b.y)}
             width={Math.abs(frame.b.x - frame.a.x)} height={Math.abs(frame.b.y - frame.a.y)}

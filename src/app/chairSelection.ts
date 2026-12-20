@@ -1,4 +1,4 @@
-import { chairs, type Item, type Pt } from "./model";
+import { chairs, turn, rad, type Item, type Pt } from "./model";
 
 export function inFrame(items: Item[], a: Pt, b: Pt) {
   return items.filter(v =>
@@ -35,5 +35,43 @@ export function duplicateChairs(items: Item[], source: Item[], step: number) {
       x: v.x + (horizontal ? 0 : offset),
       y: v.y + (horizontal ? offset : 0),
     };
+  });
+}
+
+// Use a chair's local axes so the bounding box and pivot follow the group
+// through repeated rotations, including asymmetric arrangements.
+export function chairFrame(items: Item[], ids: string[]) {
+  const selected = new Set(ids);
+  const group = items.filter(v =>
+    selected.has(v.id) && chairs.includes(v.k) && !v.locked && !v.hidden
+  );
+  if (group.length < 2) return;
+  const r = group[0].r;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const v of group) {
+    const p = turn(v.x, v.y, -r);
+    const c = Math.abs(Math.cos(rad(v.r - r)));
+    const s = Math.abs(Math.sin(rad(v.r - r)));
+    const a = (v.w * c + v.h * s) / 2;
+    const b = (v.w * s + v.h * c) / 2;
+    left = Math.min(left, p.x - a);
+    right = Math.max(right, p.x + a);
+    top = Math.min(top, p.y - b);
+    bottom = Math.max(bottom, p.y + b);
+  }
+  return {
+    ...turn((left + right) / 2, (top + bottom) / 2, r),
+    r, w: right - left, h: bottom - top,
+    members: new Set(group.map(v => v.id)),
+  };
+}
+
+export type ChairFrame = NonNullable<ReturnType<typeof chairFrame>>;
+
+export function rotateChairs(items: Item[], box: ChairFrame, degrees: number) {
+  return items.map(v => {
+    if (!box.members.has(v.id)) return v;
+    const p = turn(v.x - box.x, v.y - box.y, degrees);
+    return { ...v, x: box.x + p.x, y: box.y + p.y, r: v.r + degrees };
   });
 }

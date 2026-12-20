@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import Board, { Tool, updateItems } from "./Board";
-import { duplicateChairs, moveChairs } from "./chairSelection";
+import { chairFrame, duplicateChairs, moveChairs, rotateChairs } from "./chairSelection";
 import Inspector from "./Inspector";
 import { Thumb } from "./art";
 import {
@@ -94,6 +94,11 @@ export default function Page() {
   const selectedChairs = items.filter(v =>
     ids.includes(v.id) && chairs.includes(v.k) && !v.locked && !v.hidden
   );
+  const box = ids.length > 1 ? chairFrame(items, ids) : undefined;
+  function rotateGroup(degrees: number) {
+    if (box && Number.isFinite(degrees) && degrees % 360)
+      commit({ ...plan, items: rotateChairs(items, box, degrees % 360) });
+  }
   function copyChairs() {
     setClipboard(selectedChairs);
     pasteCount.current = 0;
@@ -607,7 +612,7 @@ export default function Page() {
           )}
         </aside>
         <Board
-          {...{ items, o, select, selectChairs, ids, index, tool, preview, insert, center, svg }}
+          {...{ items, o, select, selectChairs, ids, box, index, tool, preview, insert, center, svg }}
           upload={() => image.current?.click()}
           setTool={T}
           commit={(items, live) => commit({ ...plan, items }, live)}
@@ -618,6 +623,23 @@ export default function Page() {
               <div className="sideHead"><strong>Выбрано стульев · {ids.length}</strong></div>
               <div className="scroll">
                 <p className="tip">Shift + клик добавляет или убирает стул. Перетащите любой выбранный стул, чтобы переместить все.</p>
+                <form key={ids.join(",")} onSubmit={e => {
+                  e.preventDefault();
+                  const field = e.currentTarget.elements.namedItem("degrees") as HTMLInputElement;
+                  rotateGroup(field.valueAsNumber);
+                  field.select();
+                }}>
+                  <label>Повернуть на, °
+                    <input type="number" name="degrees" step="any" required defaultValue="15"
+                      style={{ width: 86 }} />
+                  </label>
+                  <button type="submit" className="outline">Повернуть</button>
+                </form>
+                <div className="pair">
+                  <button className="outline" onClick={() => rotateGroup(-90)}>↶ −90°</button>
+                  <button className="outline" onClick={() => rotateGroup(90)}>↷ +90°</button>
+                </div>
+                <p className="tip">Тяните за ручку над рамкой. Удерживайте Shift для шага 15°.</p>
                 <button className="outline" onClick={copyChairs}>Копировать</button>
                 {clipboard.length > 0 && (
                   <button className="outline" onClick={() => pasteChairs()}>Вставить · {clipboard.length}</button>
