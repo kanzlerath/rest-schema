@@ -23,6 +23,7 @@ import {
   Pencil,
   SlidersHorizontal,
 } from "lucide-react";
+import { exportDrawing } from "./exportDrawing";
 import Board, { Tool, updateItems } from "./Board";
 import { chairFrame, duplicateChairs, moveChairs, rotateChairs } from "./chairSelection";
 import Inspector, { ChairStyles } from "./Inspector";
@@ -340,30 +341,13 @@ export default function Page() {
       save(new Blob([JSON.stringify(plan)], { type: "application/json" }));
       return;
     }
-    const g = svg.current!.querySelector<SVGGElement>("#drawing")!,
-      b = g.getBBox(),
-      w = b.width + 160,
-      h = b.height + 160;
-    const clone = g.cloneNode(true) as SVGGElement;
-    clone
-      .querySelectorAll('rect[stroke="#7354ed"][width="118"]')
-      .forEach((r) => r.remove());
-    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${b.x - 80} ${b.y - 80} ${w} ${h}"><rect x="${b.x - 80}" y="${b.y - 80}" width="100%" height="100%" fill="white"/>${new XMLSerializer().serializeToString(clone)}</svg>`;
-    const blob = new Blob([s], { type: "image/svg+xml" });
-    if (ext === "svg") {
-      save(blob);
-      return;
+    try {
+      const drawing = svg.current!.querySelector<SVGGElement>("#drawing")!;
+      save(await exportDrawing(drawing, ext === "png"));
+    } catch (error) {
+      console.error("Export failed", error);
+      alert("Не удалось экспортировать схему. Проверьте загрузку шрифтов и изображений.");
     }
-    const img = new Image();
-    img.src = URL.createObjectURL(blob);
-    await img.decode();
-    const c = document.createElement("canvas"),
-      f = Math.min(2, 5000 / Math.max(w, h));
-    c.width = w * f;
-    c.height = h * f;
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob((b) => b && save(b));
-    URL.revokeObjectURL(img.src);
   }
   const count = items.filter((v) => tables.includes(v.k)).length;
   return (
