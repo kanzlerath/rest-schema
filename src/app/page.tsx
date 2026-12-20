@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import Board, { Tool, updateItems } from "./Board";
+import { duplicateChairs, moveChairs } from "./chairSelection";
 import Inspector from "./Inspector";
 import { Thumb } from "./art";
 import {
@@ -58,7 +59,9 @@ function nextLabel(items: Item[], k: Kind) {
 }
 export default function Page() {
   const [plan, P] = useState(seed),
-    [id, I] = useState(selected),
+    [ids, setIds] = useState<string[]>([selected]),
+    [clipboard, setClipboard] = useState<Item[]>([]),
+    pasteCount = useRef(0),
     [index, N] = useState(-1),
     [tool, T] = useState<Tool>("select"),
     [layers, L] = useState(false),
@@ -69,6 +72,7 @@ export default function Page() {
     [status, S] = useState("Загрузка…"),
     [ready, R] = useState(false);
   const { items } = plan,
+    id = ids[ids.length - 1],
     o = items.find((i) => i.id === id),
     svg = useRef<SVGSVGElement>(null),
     center = useRef({ x: 800, y: 650 }),
@@ -80,8 +84,27 @@ export default function Page() {
     queue = useRef(Promise.resolve()),
     changed = useRef(false);
   function select(id: string, i = -1) {
-    I(id);
+    setIds(id ? [id] : []);
     N(i);
+  }
+  function selectChairs(next: string[]) {
+    setIds(next);
+    N(-1);
+  }
+  const selectedChairs = items.filter(v =>
+    ids.includes(v.id) && chairs.includes(v.k) && !v.locked && !v.hidden
+  );
+  function copyChairs() {
+    setClipboard(selectedChairs);
+    pasteCount.current = 0;
+  }
+  function pasteChairs(source = clipboard, step = ++pasteCount.current) {
+    if (!source.length) return;
+    const copies = duplicateChairs(items, source, step);
+    commit({ ...plan, items: [...items, ...copies] });
+    selectChairs(copies.map(v => v.id));
+    T("select");
+    D("");
   }
   useEffect(() => {
     let active = true;
@@ -142,6 +165,8 @@ export default function Page() {
     P(p);
   }
   function change(v: Item, patch: Partial<Item>) {
+    if (ids.length > 1 && (patch.locked || patch.hidden))
+      selectChairs(ids.filter(id => id !== v.id));
     commit({ ...plan, items: updateItems(items, v, patch) });
   }
   function undo(redo = false) {
@@ -151,7 +176,8 @@ export default function Page() {
     if (p) {
       b.current.push(plan);
       P(p);
-      N(-1);
+      if (ids.length > 1) select("");
+      else N(-1);
     }
   }
   function add(v: Item) {
@@ -169,6 +195,7 @@ export default function Page() {
   function action(s: string) {
     if (!o) return;
     if (s === "copy") {
+      if (selectedChairs.length) return pasteChairs(selectedChairs, 1);
       add({
         ...o,
         id: crypto.randomUUID(),
@@ -182,6 +209,11 @@ export default function Page() {
       });
       return;
     }
+    if (s === "delete" && ids.length > 1) {
+      commit({ ...plan, items: items.filter(v => !ids.includes(v.id)) });
+      select("");
+      return;
+    }
     let arr = items.filter((v) => v !== o);
     if (s === "up") arr.push(o);
     if (s === "down") arr.unshift(o);
@@ -191,6 +223,7 @@ export default function Page() {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (
+        (e.target as HTMLElement).isContentEditable ||
         ["INPUT", "SELECT", "TEXTAREA"].includes(
           (e.target as HTMLElement).tagName,
         )
@@ -206,11 +239,20 @@ export default function Page() {
       }
       if (preview) return;
       if (e.ctrlKey || e.metaKey) {
-        if (k === "z" || k === "y") {
+        const key = e.code || "Key" + k.toUpperCase();
+        if (!e.shiftKey && !e.altKey && key === "KeyC" && selectedChairs.length && !window.getSelection()?.toString()) {
           e.preventDefault();
-          undo(k === "y" || e.shiftKey);
+          copyChairs();
         }
-        if (k === "d") {
+        if (!e.shiftKey && !e.altKey && key === "KeyV" && clipboard.length) {
+          e.preventDefault();
+          pasteChairs();
+        }
+        if (key === "KeyZ" || key === "KeyY") {
+          e.preventDefault();
+          undo(key === "KeyY" || e.shiftKey);
+        }
+        if (key === "KeyD") {
           e.preventDefault();
           action("copy");
         }
@@ -228,11 +270,10 @@ export default function Page() {
       if (o && !o.locked && k.startsWith("arrow")) {
         e.preventDefault();
         const n = e.shiftKey ? 10 : 1;
-        change(o, {
-          x: o.x + (k === "arrowright" ? n : k === "arrowleft" ? -n : 0),
-          y: o.y + (k === "arrowup" ? -n : k === "arrowdown" ? n : 0),
-          host: undefined,
-        });
+        const x = k === "arrowright" ? n : k === "arrowleft" ? -n : 0;
+        const y = k === "arrowup" ? -n : k === "arrowdown" ? n : 0;
+        if (ids.length > 1) commit({ ...plan, items: moveChairs(items, ids, x, y) });
+        else change(o, { x: o.x + x, y: o.y + y, host: undefined });
       }
     }
     window.addEventListener("keydown", keydown);
@@ -474,7 +515,7 @@ export default function Page() {
             <div className="scroll layers">
               {[...items].reverse().map((v) => (
                 <div
-                  className={id === v.id ? "layer focused" : "layer"}
+                  className={ids.includes(v.id) ? "layer focused" : "layer"}
                   key={v.id}
                 >
                   <button
@@ -566,13 +607,27 @@ export default function Page() {
           )}
         </aside>
         <Board
-          {...{ items, o, select, index, tool, preview, insert, center, svg }}
+          {...{ items, o, select, selectChairs, ids, index, tool, preview, insert, center, svg }}
           upload={() => image.current?.click()}
           setTool={T}
           commit={(items, live) => commit({ ...plan, items }, live)}
         />
         <aside className={"inspector " + (drawer === "right" ? "show" : "")}>
-          {o ? (
+          {ids.length > 1 ? (
+            <>
+              <div className="sideHead"><strong>Выбрано стульев · {ids.length}</strong></div>
+              <div className="scroll">
+                <p className="tip">Shift + клик добавляет или убирает стул. Перетащите любой выбранный стул, чтобы переместить все.</p>
+                <button className="outline" onClick={copyChairs}>Копировать</button>
+                {clipboard.length > 0 && (
+                  <button className="outline" onClick={() => pasteChairs()}>Вставить · {clipboard.length}</button>
+                )}
+                <button className="outline" onClick={() => action("copy")}>Дублировать</button>
+                <button className="outline" onClick={() => action("delete")}>Удалить выбранные</button>
+                <button className="outline" onClick={() => select("")}>Снять выделение</button>
+              </div>
+            </>
+          ) : o ? (
             <Inspector
               key={o.id}
               o={o}
@@ -598,6 +653,9 @@ export default function Page() {
                     ? "Щёлкайте по углам помещения. Замкните контур или нажмите Esc. Для изгиба перетащите центральную точку выбранной стены."
                     : "Нажмите на объект на схеме или выберите его в слоях, чтобы изменить свойства."}
                 </p>
+                {clipboard.length > 0 && (
+                  <button className="outline" onClick={() => pasteChairs()}>Вставить · {clipboard.length}</button>
+                )}
                 {count > 0 && (
                   <button
                     className="outline"

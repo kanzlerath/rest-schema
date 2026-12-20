@@ -21,6 +21,7 @@ import {
   Kind,
   Pt,
   tables,
+  chairs,
   seats,
   world,
   local,
@@ -32,6 +33,7 @@ import {
   make,
   purple,
 } from "./model";
+import { inFrame, moveChairs } from "./chairSelection";
 import { Art } from "./art";
 export type Tool = Kind | "select" | "hand";
 export function updateItems(
@@ -65,6 +67,8 @@ type Props = {
   items: Item[];
   o?: Item;
   select: (id: string, i?: number) => void;
+  ids: string[];
+  selectChairs: (ids: string[]) => void;
   index: number;
   tool: Tool;
   setTool: (s: Tool) => void;
@@ -83,12 +87,15 @@ type Drag = {
   i: number;
   pan: Pt;
   started?: boolean;
+  group?: string[];
   angle: number;
 };
 export default function Board({
   items,
   o,
   select,
+  ids,
+  selectChairs,
   index,
   tool,
   setTool,
@@ -101,6 +108,7 @@ export default function Board({
 }: Props) {
   const area = useRef<HTMLDivElement>(null),
     drag = useRef<Drag | null>(null);
+  const [frame, setFrame] = useState<{ a: Pt; b: Pt }>();
   const [size, resize] = useState({ x: 900, y: 800 }),
     [pan, move] = useState({ x: 0, y: 0 }),
     [zoom, z] = useState(1),
@@ -125,6 +133,8 @@ export default function Board({
         e.preventDefault();
       }
       if (e.key === "Escape" || e.key === "Enter") {
+        drag.current = null;
+        setFrame(undefined);
         A(undefined);
         M(false);
       }
@@ -138,6 +148,8 @@ export default function Board({
     };
   }, []);
   useEffect(() => {
+    drag.current = null;
+    setFrame(undefined);
     A(undefined);
     M(false);
   }, [tool, preview]);
@@ -198,6 +210,7 @@ export default function Board({
     e.stopPropagation();
     M(false);
     const p = pos(e.clientX, e.clientY);
+    let group: string[] | undefined;
     if (hand || e.button === 1 || e.button === 2) type = "pan";
     else if (line) {
       const q = point(p, start, e.shiftKey);
@@ -225,15 +238,28 @@ export default function Board({
     } else if (tool !== "select") {
       insert(tool, p);
       return;
-    } else if (type === "bg") {
-      select("");
-      return;
+    } else if (type === "move" && v && chairs.includes(v.k)) {
+      if (v.locked) return;
+      if (e.shiftKey) {
+        const current = o && chairs.includes(o.k) && !o.hidden && !o.locked ? ids : [];
+        selectChairs(current.includes(v.id)
+          ? current.filter(id => id !== v.id)
+          : [...current, v.id]);
+        return;
+      }
+      if (ids.length > 1 && ids.includes(v.id)) group = ids;
+      else select(v.id);
+    } else if (type === "bg" || (e.shiftKey && (type === "move" || type === "seat"))) {
+      type = "frame";
+      group = e.shiftKey && o && chairs.includes(o.k) && !o.hidden && !o.locked ? ids : [];
+      setFrame({ a: p, b: p });
     } else if (v) {
       select(v.id, type === "seat" || type === "spin" ? i : -1);
       if (v.locked) return;
     }
     svg.current?.setPointerCapture(e.pointerId);
     drag.current = {
+      group,
       type,
       p,
       items,
@@ -250,6 +276,10 @@ export default function Board({
       if (start) B(point(p, start, e.shiftKey));
       return;
     }
+    if (d.type === "frame") {
+      setFrame({ a: d.p, b: p });
+      return;
+    }
     if (d.type === "pan") {
       const rect = area.current!.getBoundingClientRect();
       move({
@@ -261,6 +291,11 @@ export default function Board({
     }
     const v = d.o;
     if (!v || (!d.started && dist(p, d.p) < 2 * u)) return;
+    if (d.group) {
+      commit(moveChairs(d.items, d.group, p.x - d.p.x, p.y - d.p.y), d.started);
+      d.started = true;
+      return;
+    }
     const l = local(v, p),
       orig = local(v, d.p);
     let patch: Partial<Item> = {};
@@ -337,6 +372,17 @@ export default function Board({
     }
     commit(updateItems(d.items, v, patch, snap), d.started);
     d.started = true;
+  }
+  function finish(e?: PE) {
+    const d = drag.current;
+    if (d?.type === "frame" && e) {
+      const end = pos(e.clientX, e.clientY);
+      selectChairs([...new Set([...(d.group ?? []), ...inFrame(items, d.p, end)])]);
+    } else if (d?.group && d.o && !d.started && e) {
+      select(d.o.id);
+    }
+    drag.current = null;
+    setFrame(undefined);
   }
   function selection(v: Item) {
     let a = v.w / 2,
@@ -459,7 +505,7 @@ export default function Board({
             : 2
     ];
   const tools = [
-    ["select", "Выбрать (V)", MousePointer2],
+    ["select", "Выбрать (V) · Стулья — рамкой или Shift + клик", MousePointer2],
     ["hand", "Перемещение (H)", Hand],
     ["wall", "Стена (W)", BrickWall],
     ["text", "Текст (T)", Type],
@@ -523,8 +569,8 @@ export default function Board({
         viewBox={`${800 - cx * u} ${650 - cy * u} ${size.x * u} ${size.y * u}`}
         onPointerDown={(e) => down(e)}
         onPointerMove={motion}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerUp={finish}
+        onPointerCancel={() => finish()}
         onContextMenu={(e) => {
           e.preventDefault();
 
@@ -559,7 +605,19 @@ export default function Board({
               ),
           )}
         </g>
-        {!preview && tool === "select" && o && !o.hidden && selection(o)}
+        {!preview && tool === "select" && ids.length === 1 && o && !o.hidden && selection(o)}
+        {!preview && tool === "select" && ids.length > 1 && visible.filter(v => ids.includes(v.id)).map(v => (
+          <rect key={v.id} transform={`translate(${v.x} ${v.y}) rotate(${v.r})`}
+            x={-v.w / 2} y={-v.h / 2} width={v.w} height={v.h} rx={3 * u}
+            fill={purple} fillOpacity={0.09} stroke={purple} strokeWidth={2 * u}
+            pointerEvents="none" />
+        ))}
+        {frame && (
+          <rect x={Math.min(frame.a.x, frame.b.x)} y={Math.min(frame.a.y, frame.b.y)}
+            width={Math.abs(frame.b.x - frame.a.x)} height={Math.abs(frame.b.y - frame.a.y)}
+            fill={purple} fillOpacity={0.1} stroke={purple} strokeWidth={u}
+            strokeDasharray={`${5 * u} ${3 * u}`} pointerEvents="none" />
+        )}
         {start && end && (
           <>
             <line
