@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import Board, { Tool, updateItems } from "./Board";
 import { chairFrame, duplicateChairs, moveChairs, rotateChairs } from "./chairSelection";
-import Inspector from "./Inspector";
+import Inspector, { ChairStyles } from "./Inspector";
 import { Thumb } from "./art";
 import {
   Kind,
@@ -622,24 +622,33 @@ export default function Page() {
             <>
               <div className="sideHead"><strong>Выбрано стульев · {ids.length}</strong></div>
               <div className="scroll">
-                <p className="tip">Shift + клик добавляет или убирает стул. Перетащите любой выбранный стул, чтобы переместить все.</p>
-                <form key={ids.join(",")} onSubmit={e => {
-                  e.preventDefault();
-                  const field = e.currentTarget.elements.namedItem("degrees") as HTMLInputElement;
-                  rotateGroup(field.valueAsNumber);
-                  field.select();
-                }}>
-                  <label>Повернуть на, °
-                    <input type="number" name="degrees" step="any" required defaultValue="15"
-                      style={{ width: 86 }} />
-                  </label>
-                  <button type="submit" className="outline">Повернуть</button>
-                </form>
-                <div className="pair">
-                  <button className="outline" onClick={() => rotateGroup(-90)}>↶ −90°</button>
-                  <button className="outline" onClick={() => rotateGroup(90)}>↷ +90°</button>
-                </div>
-                <p className="tip">Тяните за ручку над рамкой. Удерживайте Shift для шага 15°.</p>
+                {box && (
+                  <ChairStyles key={ids.join(",")} selection={selectedChairs} apply={patch => {
+                    commit({ ...plan, items: items.map(v => box.members.has(v.id)
+                      ? { ...v, ...(typeof patch === "function" ? patch(v) : patch) }
+                      : v) });
+                  }} />
+                )}
+                <details open>
+                  <summary>Поворот группы<ChevronDown size={16} /></summary>
+                  <form key={ids.join(",")} onSubmit={e => {
+                    e.preventDefault();
+                    const field = e.currentTarget.elements.namedItem("degrees") as HTMLInputElement;
+                    rotateGroup(field.valueAsNumber);
+                    field.select();
+                  }}>
+                    <label>Повернуть на, °
+                      <input type="number" name="degrees" step="any" required defaultValue="15"
+                        style={{ width: 86 }} />
+                    </label>
+                    <button type="submit" className="outline">Повернуть</button>
+                  </form>
+                  <div className="pair">
+                    <button className="outline" onClick={() => rotateGroup(-90)}>↶ −90°</button>
+                    <button className="outline" onClick={() => rotateGroup(90)}>↷ +90°</button>
+                  </div>
+                  <p className="tip">Тяните за ручку над рамкой. Удерживайте Shift для шага 15°.</p>
+                </details>
                 <button className="outline" onClick={copyChairs}>Копировать</button>
                 {clipboard.length > 0 && (
                   <button className="outline" onClick={() => pasteChairs()}>Вставить · {clipboard.length}</button>
@@ -647,6 +656,7 @@ export default function Page() {
                 <button className="outline" onClick={() => action("copy")}>Дублировать</button>
                 <button className="outline" onClick={() => action("delete")}>Удалить выбранные</button>
                 <button className="outline" onClick={() => select("")}>Снять выделение</button>
+                <p className="tip">Shift + клик добавляет или убирает стул. Перетащите любой выбранный стул, чтобы переместить все.</p>
               </div>
             </>
           ) : o ? (

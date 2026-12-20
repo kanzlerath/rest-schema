@@ -19,6 +19,7 @@ export function Chair({
   font,
   size,
   labelAngle = 0,
+  bold,
 }: {
   k: Kind;
   c: string;
@@ -28,6 +29,7 @@ export function Chair({
   font?: string;
   size?: number;
   labelAngle?: number;
+  bold?: boolean;
 }) {
   return (
     <g stroke={s} fill={c} strokeWidth={4} strokeLinejoin="round">
@@ -69,6 +71,7 @@ export function Chair({
           fill={ink}
           fontFamily={font}
           fontSize={size}
+          fontWeight={bold === undefined ? undefined : bold ? 650 : 400}
           stroke="none"
         >
           {label}
@@ -154,6 +157,7 @@ export function Art({
           labelAngle={(o.labelAngle ?? 0) - o.r}
           font={o.font}
           ink={o.ink}
+          bold={o.bold}
           size={(o.size * 100) / h}
         />
       </g>

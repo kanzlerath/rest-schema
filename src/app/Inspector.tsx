@@ -32,6 +32,14 @@ import {
   peach,
 } from "./model";
 import { Thumb } from "./art";
+const fonts = {
+  "Inter Variable": "Inter",
+  Arial: "Arial",
+  Georgia: "Georgia",
+  "Times New Roman": "Times New Roman",
+  "Courier New": "Courier New",
+  Verdana: "Verdana",
+};
 const palette = [
   lav,
   peach,
@@ -69,8 +77,10 @@ function Num({
   max = 10000,
   unit = "",
   prefix,
+  commitOnBlur = false,
 }: {
-  v: number;
+  commitOnBlur?: boolean;
+  v: number | undefined;
   on: (v: number) => void;
   min?: number;
   max?: number;
@@ -83,15 +93,20 @@ function Num({
       {prefix}
       <input
         type="number"
-        value={draft ?? Math.round(v * 10) / 10}
+        value={draft ?? (v === undefined ? "" : Math.round(v * 10) / 10)}
+        placeholder={v === undefined ? "Разные" : undefined}
         min={min}
         max={max}
         onChange={(e) => {
           const s = e.target.value;
           set(s);
-          if (s && +s >= min && +s <= max) on(+s);
+          if (!commitOnBlur && s && +s >= min && +s <= max) on(+s);
         }}
-        onBlur={() => set(null)}
+        onBlur={() => {
+          if (commitOnBlur && draft && +draft >= min && +draft <= max && +draft !== v)
+            on(+draft);
+          set(null);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
@@ -117,13 +132,14 @@ function Pick({
   on,
   list,
 }: {
-  v: string;
+  v: string | undefined;
   on: (s: string) => void;
   list: Record<string, string>;
 }) {
   return (
     <div className="pick">
-      <select value={v} onChange={(e) => on(e.target.value)}>
+      <select value={v ?? ""} onChange={(e) => on(e.target.value)}>
+        {v === undefined && <option disabled value="">Разные</option>}
         {Object.entries(list).map(([k, s]) => (
           <option key={k} value={k}>
             {s}
@@ -140,7 +156,7 @@ function Color({
   on,
 }: {
   label: string;
-  v: string;
+  v: string | undefined;
   on: (s: string) => void;
 }) {
   return (
@@ -148,8 +164,8 @@ function Color({
       <label>
         {label}
         <span>
-          <input type="color" value={v} onChange={(e) => on(e.target.value)} />
-          {v.toUpperCase()}
+          <input type="color" aria-label={label} value={v ?? "#808080"} onChange={(e) => on(e.target.value)} />
+          {v?.toUpperCase() ?? "Разные"}
         </span>
       </label>
       <section>
@@ -169,6 +185,74 @@ function Color({
   );
 }
 const opts = (arr: Kind[]) => Object.fromEntries(arr.map((k) => [k, names[k]]));
+export function ChairStyles({ selection, apply }: {
+  selection: Item[];
+  apply: (patch: Partial<Item> | ((v: Item) => Partial<Item>)) => void;
+}) {
+  function common<K extends keyof Item>(key: K): Item[K] | undefined {
+    const first = selection[0][key];
+    return selection.every(v => v[key] === first) ? first : undefined;
+  }
+  const angle = selection[0].labelAngle ?? 0;
+  const linked = common("linked");
+  function dimension(key: "w" | "h", value: number) {
+    apply(v => {
+      const scale = value / v[key];
+      return v.linked ? { w: v.w * scale, h: v.h * scale } : { [key]: value };
+    });
+  }
+  function flag(label: string, key: "bold" | "show" | "linked") {
+    const value = common(key);
+    return (
+      <label>
+        {label}
+        {value === undefined ? (
+          <Pick v={undefined} list={{ yes: "Да", no: "Нет" }}
+            on={s => apply({ [key]: s === "yes" })} />
+        ) : (
+          <Toggle v={value} on={() => apply({ [key]: !value })} />
+        )}
+      </label>
+    );
+  }
+  return (
+    <>
+      <Group label="Оформление">
+        <Color label="Заливка" v={common("fill")} on={fill => apply({ fill })} />
+        <Color label="Обводка" v={common("stroke")} on={stroke => apply({ stroke })} />
+        <label>Непрозрачность
+          <Num commitOnBlur min={0} max={100} unit="%" v={common("opacity")}
+            on={opacity => apply({ opacity })} />
+        </label>
+      </Group>
+      <Group label="Номера" closed>
+        {flag("Показывать номера", "show")}
+        <Color label="Цвет текста" v={common("ink")} on={ink => apply({ ink })} />
+        <Pick list={fonts} v={common("font")} on={font => apply({ font })} />
+        <label>Размер шрифта
+          <Num commitOnBlur min={1} max={500} unit="см" v={common("size")} on={size => apply({ size })} />
+        </label>
+        {flag("Жирный", "bold")}
+        <label>Поворот номера
+          <Num commitOnBlur unit="°" on={labelAngle => apply({ labelAngle })}
+            v={selection.every(v => (v.labelAngle ?? 0) === angle) ? angle : undefined} />
+        </label>
+      </Group>
+      <Group label="Тип и размер" closed>
+        <label>Тип стула
+          <Pick list={opts(chairs)} v={common("k")} on={k => apply({ k: k as Kind })} />
+        </label>
+        {flag("Сохранять пропорции", "linked")}
+        <div className="pair">
+          <div>Ширина<Num commitOnBlur min={1} unit="см" v={common("w")} on={w => dimension("w", w)} /></div>
+          <div>Высота<Num commitOnBlur min={1} unit="см" v={common("h")} on={h => dimension("h", h)} /></div>
+        </div>
+        {linked === undefined && <p className="tip">У каждого стула своя настройка пропорций.</p>}
+      </Group>
+    </>
+  );
+}
+
 export default function Inspector({
   o,
   change,
@@ -567,14 +651,7 @@ export default function Inspector({
                 {k !== "text" && <label>Поворот номера<Num v={o.labelAngle ?? 0} on={(labelAngle) => change({ labelAngle })} unit="°" /></label>}
                 <Pick
                   v={o.font}
-                  list={{
-                    "Inter Variable": "Inter",
-                    Arial: "Arial",
-                    Georgia: "Georgia",
-                    "Times New Roman": "Times New Roman",
-                    "Courier New": "Courier New",
-                    Verdana: "Verdana",
-                  }}
+                  list={fonts}
                   on={(font) => change({ font })}
                 />
                 <label>Размер{num("size", 1, 500)}</label>
